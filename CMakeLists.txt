@@ -32,11 +32,12 @@ target_compile_features(PS3Core PUBLIC cxx_std_20)
 add_library(PS3Hid
     src/hid/hid_device.cpp
     src/hid/hid_reader.cpp
+    src/hid/usb_device.cpp
 )
 target_include_directories(PS3Hid PUBLIC src)
 target_compile_features(PS3Hid PUBLIC cxx_std_20)
 target_compile_definitions(PS3Hid PUBLIC UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
-target_link_libraries(PS3Hid PUBLIC PS3Core hid setupapi)
+target_link_libraries(PS3Hid PUBLIC PS3Core hid setupapi winusb ole32 advapi32)
 
 # Código de terceiros: ViGEmClient compilado como biblioteca estática.
 add_library(ViGEmClient STATIC ${vigem_client_SOURCE_DIR}/src/ViGEmClient.cpp)

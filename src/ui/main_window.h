@@ -5,6 +5,7 @@
 
 #include <windows.h>
 
+#include <optional>
 #include <vector>
 
 namespace ps3translator::ui
@@ -38,6 +39,8 @@ namespace ps3translator::ui
         void ShowTrayMenu();
 
         [[nodiscard]] const hid::DeviceInfo* SelectedDevice() const;
+        [[nodiscard]] bool IsAdvanced() const;
+        [[nodiscard]] std::optional<hid::DeviceInfo> DeviceToStart() const;
         [[nodiscard]] int Scale(int value) const;
 
         HWND hwnd_ = nullptr;
@@ -45,6 +48,8 @@ namespace ps3translator::ui
         HWND deviceCombo_ = nullptr;
         HWND refreshButton_ = nullptr;
         HWND showAllCheck_ = nullptr;
+        HWND advancedCheck_ = nullptr;
+        HWND ds3Check_ = nullptr;
         HWND autoCheck_ = nullptr;
         HWND startupCheck_ = nullptr;
         HWND profileLabel_ = nullptr;

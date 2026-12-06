@@ -19,7 +19,7 @@ namespace ps3translator
         }
 
         std::wstring error;
-        const bool started = reader_.Start(
+        const bool started = StartReader(
             device,
             [this](const ReportBytes& report)
             {
@@ -29,7 +29,6 @@ namespace ps3translator
                     calibrator_->Feed(report, Calibrator::Clock::now());
                 }
             },
-            [this] { if (onDeviceLost) onDeviceLost(); },
             error);
 
         if (!started)
@@ -64,7 +63,7 @@ namespace ps3translator
             message_ = L"Xbox virtual ativo. O Windows já o reconhece como controle Xbox 360.";
         }
 
-        const bool started = reader_.Start(
+        const bool started = StartReader(
             device,
             [this](const ReportBytes& report)
             {
@@ -75,7 +74,6 @@ namespace ps3translator
                     xbox_.Submit(TranslateReport(profile_, report));
                 }
             },
-            [this] { if (onDeviceLost) onDeviceLost(); },
             error);
 
         if (!started)
@@ -83,6 +81,20 @@ namespace ps3translator
             Stop(error);
         }
         return started;
+    }
+
+    void Session::StopReaders()
+    {
+        reader_.Stop();
+        usbReader_.Stop();
+    }
+
+    bool Session::StartReader(const hid::DeviceInfo& device, hid::HidReader::ReportHandler onReport, std::wstring& error)
+    {
+        auto onClosed = [this] { if (onDeviceLost) onDeviceLost(); };
+        return device.transport == hid::Transport::WinUsb
+            ? usbReader_.Start(device, std::move(onReport), std::move(onClosed), error)
+            : reader_.Start(device, std::move(onReport), std::move(onClosed), error);
     }
 
     void Session::SkipStep()
@@ -97,7 +109,7 @@ namespace ps3translator
     void Session::Stop(const std::wstring& message)
     {
         // A thread de leitura usa o mutex, então ela precisa terminar antes de o travarmos.
-        reader_.Stop();
+        StopReaders();
 
         std::lock_guard lock(mutex_);
         xbox_.Disconnect();
@@ -108,7 +120,7 @@ namespace ps3translator
 
     void Session::FinishCalibration()
     {
-        reader_.Stop();
+        StopReaders();
 
         std::lock_guard lock(mutex_);
         if (!calibrator_)

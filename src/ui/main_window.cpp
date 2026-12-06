@@ -1,4 +1,4 @@
-#include "ui/main_window.h"
+﻿#include "ui/main_window.h"
 
 #include "calibration/profile_store.h"
 #include "app/app_resources.h"
@@ -23,6 +23,8 @@ namespace ps3translator::ui
             IdDeviceCombo = 100,
             IdRefresh,
             IdShowAll,
+            IdAdvanced,
+            IdDs3,
             IdCalibrate,
             IdSkip,
             IdBridge,
@@ -35,9 +37,9 @@ namespace ps3translator::ui
         constexpr UINT_PTR kPollTimer = 1;
         constexpr UINT_PTR kAutoTimer = 2;
         constexpr UINT kPollIntervalMs = 50;
-        constexpr UINT kAutoIntervalMs = 2000;       // frequência da busca por controles calibrados
+        constexpr UINT kAutoIntervalMs = 2000;       // frequÃªncia da busca por controles calibrados
         constexpr UINT kMsgDeviceLost = WM_APP + 1;  // enviado pela thread de leitura
-        constexpr UINT kMsgTray = WM_APP + 2;        // eventos do ícone da bandeja
+        constexpr UINT kMsgTray = WM_APP + 2;        // eventos do Ã­cone da bandeja
         constexpr UINT kTrayId = 1;
 
         HICON LoadAppIcon(int size)
@@ -76,9 +78,9 @@ namespace ps3translator::ui
         wc.lpszClassName = kClassName;
         RegisterClassExW(&wc);
 
-        // 'window' é passado como lpParam e associado ao HWND em WM_NCCREATE.
+        // 'window' Ã© passado como lpParam e associado ao HWND em WM_NCCREATE.
         HWND hwnd = CreateWindowExW(0, kClassName, kAppTitle, WS_OVERLAPPEDWINDOW,
-                                    CW_USEDEFAULT, CW_USEDEFAULT, 620, 480, nullptr, nullptr, instance, &window);
+                                    CW_USEDEFAULT, CW_USEDEFAULT, 620, 560, nullptr, nullptr, instance, &window);
         if (hwnd == nullptr)
         {
             return 1;
@@ -130,7 +132,7 @@ namespace ps3translator::ui
         case WM_GETMINMAXINFO:
         {
             auto* info = reinterpret_cast<MINMAXINFO*>(lParam);
-            info->ptMinTrackSize = { Scale(560), Scale(460) };
+            info->ptMinTrackSize = { Scale(560), Scale(520) };
             return 0;
         }
 
@@ -190,7 +192,7 @@ namespace ps3translator::ui
             return 0;
 
         case WM_CTLCOLORSTATIC:
-            // Rótulos com o mesmo fundo da janela.
+            // RÃ³tulos com o mesmo fundo da janela.
             SetBkMode(reinterpret_cast<HDC>(wParam), TRANSPARENT);
             return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_WINDOW));
 
@@ -223,6 +225,11 @@ namespace ps3translator::ui
         refreshButton_ = MakeChild(hwnd_, L"BUTTON", L"Atualizar", BS_PUSHBUTTON | WS_TABSTOP, IdRefresh);
         showAllCheck_ = MakeChild(hwnd_, L"BUTTON", L"Mostrar todos os dispositivos HID", BS_AUTOCHECKBOX | WS_TABSTOP, IdShowAll);
         profileLabel_ = MakeChild(hwnd_, L"STATIC", L"", SS_LEFT, 0);
+        advancedCheck_ = MakeChild(hwnd_, L"BUTTON", L"Modo avanÃ§ado: escolher dispositivo USB pela porta (requer driver WinUSB)",
+                                   BS_AUTOCHECKBOX | WS_TABSTOP, IdAdvanced);
+        ds3Check_ = MakeChild(hwnd_, L"BUTTON", L"Enviar comando de ativaÃ§Ã£o do DualShock 3 ao abrir",
+                              BS_AUTOCHECKBOX | WS_TABSTOP, IdDs3);
+        SendMessageW(ds3Check_, BM_SETCHECK, BST_CHECKED, 0);
         autoCheck_ = MakeChild(hwnd_, L"BUTTON", L"Ativar automaticamente em segundo plano quando um controle calibrado for conectado",
                                BS_AUTOCHECKBOX | WS_TABSTOP, IdAuto);
         startupCheck_ = MakeChild(hwnd_, L"BUTTON", L"Iniciar com o Windows (minimizado na bandeja)",
@@ -281,7 +288,7 @@ namespace ps3translator::ui
         AppendMenuW(menu, MF_STRING, IdTrayExit, L"Sair");
         POINT cursor{};
         GetCursorPos(&cursor);
-        SetForegroundWindow(hwnd_);  // necessário para o menu fechar ao clicar fora
+        SetForegroundWindow(hwnd_);  // necessÃ¡rio para o menu fechar ao clicar fora
         TrackPopupMenu(menu, TPM_RIGHTBUTTON, cursor.x, cursor.y, 0, hwnd_, nullptr);
         DestroyMenu(menu);
     }
@@ -322,7 +329,11 @@ namespace ps3translator::ui
         {
         case IdRefresh:
         case IdShowAll:
+        case IdAdvanced:
             RefreshDevices();
+            break;
+
+        case IdDs3:
             break;
 
         case IdDeviceCombo:
@@ -350,9 +361,9 @@ namespace ps3translator::ui
             const SessionStatus status = session_.Poll();
             if (status.mode == SessionMode::Calibrating)
             {
-                session_.Stop(L"Calibração cancelada.");
+                session_.Stop(L"CalibraÃ§Ã£o cancelada.");
             }
-            else if (const hid::DeviceInfo* device = SelectedDevice())
+            else if (const auto device = DeviceToStart())
             {
                 (void)session_.StartCalibration(*device);
             }
@@ -368,12 +379,12 @@ namespace ps3translator::ui
             const SessionStatus status = session_.Poll();
             if (status.mode == SessionMode::Bridging)
             {
-                // Parada manual: desliga o modo automático para não reativar logo em seguida.
+                // Parada manual: desliga o modo automÃ¡tico para nÃ£o reativar logo em seguida.
                 SendMessageW(autoCheck_, BM_SETCHECK, BST_UNCHECKED, 0);
                 settings::SetAutoBridge(false);
                 session_.Stop(L"Xbox virtual desativado.");
             }
-            else if (const hid::DeviceInfo* device = SelectedDevice())
+            else if (const auto device = DeviceToStart())
             {
                 (void)session_.StartBridge(*device);
             }
@@ -397,7 +408,7 @@ namespace ps3translator::ui
         title.lfWeight = FW_SEMIBOLD;
         titleFont_ = CreateFontIndirectW(&title);
 
-        for (HWND control : { deviceLabel_, deviceCombo_, refreshButton_, showAllCheck_, autoCheck_, startupCheck_, profileLabel_, messageLabel_,
+        for (HWND control : { deviceLabel_, deviceCombo_, refreshButton_, showAllCheck_, advancedCheck_, ds3Check_, autoCheck_, startupCheck_, profileLabel_, messageLabel_,
                               calibrateButton_, skipButton_, bridgeButton_ })
         {
             SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(normalFont_), TRUE);
@@ -437,6 +448,10 @@ namespace ps3translator::ui
 
         MoveWindow(showAllCheck_, margin, y, width, rowHeight, TRUE);
         y += rowHeight;
+        MoveWindow(advancedCheck_, margin, y, width, rowHeight, TRUE);
+        y += rowHeight;
+        MoveWindow(ds3Check_, margin + Scale(20), y, width - Scale(20), rowHeight, TRUE);
+        y += rowHeight;
         MoveWindow(autoCheck_, margin, y, width, rowHeight, TRUE);
         y += rowHeight;
         MoveWindow(startupCheck_, margin, y, width, rowHeight, TRUE);
@@ -444,7 +459,7 @@ namespace ps3translator::ui
         MoveWindow(profileLabel_, margin, y, width, rowHeight, TRUE);
         y += rowHeight + gap;
 
-        // Área de instruções ocupa o espaço restante acima da barra e dos botões.
+        // Ãrea de instruÃ§Ãµes ocupa o espaÃ§o restante acima da barra e dos botÃµes.
         const int bottomArea = Scale(24) + gap + buttonHeight + margin;
         const int promptAreaHeight = std::max(Scale(80), static_cast<int>(client.bottom) - y - bottomArea - Scale(40));
         MoveWindow(promptLabel_, margin, y, width, promptAreaHeight, TRUE);
@@ -463,7 +478,7 @@ namespace ps3translator::ui
 
     void MainWindow::RefreshDevices()
     {
-        // Preserva a seleção atual (por caminho) ao reenumerar.
+        // Preserva a seleÃ§Ã£o atual (por caminho) ao reenumerar.
         std::wstring previousPath;
         if (const hid::DeviceInfo* current = SelectedDevice())
         {
@@ -471,12 +486,13 @@ namespace ps3translator::ui
         }
 
         const bool showAll = SendMessageW(showAllCheck_, BM_GETCHECK, 0, 0) == BST_CHECKED;
+        const bool advanced = IsAdvanced();
         devices_.clear();
         SendMessageW(deviceCombo_, CB_RESETCONTENT, 0, 0);
         int selected = 0;
-        for (auto& device : hid::EnumerateHidDevices())
+        for (auto& device : advanced ? hid::EnumerateUsbDevices() : hid::EnumerateHidDevices())
         {
-            if (!device.canOpen || device.caps.InputReportByteLength == 0 || (!showAll && !hid::IsGameController(device)))
+            if (!advanced && (!device.canOpen || device.caps.InputReportByteLength == 0 || (!showAll && !hid::IsGameController(device))))
             {
                 continue;
             }
@@ -493,6 +509,23 @@ namespace ps3translator::ui
         }
     }
 
+    bool MainWindow::IsAdvanced() const
+    {
+        return SendMessageW(advancedCheck_, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    }
+
+    std::optional<hid::DeviceInfo> MainWindow::DeviceToStart() const
+    {
+        const hid::DeviceInfo* selected = SelectedDevice();
+        if (selected == nullptr)
+        {
+            return std::nullopt;
+        }
+        hid::DeviceInfo device = *selected;
+        device.enableDs3 = SendMessageW(ds3Check_, BM_GETCHECK, 0, 0) == BST_CHECKED;
+        return device;
+    }
+
     const hid::DeviceInfo* MainWindow::SelectedDevice() const
     {
         const auto index = static_cast<size_t>(SendMessageW(deviceCombo_, CB_GETCURSEL, 0, 0));
@@ -507,10 +540,10 @@ namespace ps3translator::ui
         const bool hasProfile = device != nullptr
             && ProfileExists(device->attributes.VendorID, device->attributes.ProductID);
 
-        // Rótulo do perfil do dispositivo selecionado.
+        // RÃ³tulo do perfil do dispositivo selecionado.
         SetWindowTextW(profileLabel_, device == nullptr ? L"Nenhum controle encontrado. Conecte-o e clique em Atualizar."
                                       : hasProfile      ? L"Perfil: calibrado (salvo)"
-                                                        : L"Perfil: ainda não calibrado");
+                                                        : L"Perfil: ainda nÃ£o calibrado");
 
         std::wstring prompt;
         std::wstring message = status.message;
@@ -526,11 +559,11 @@ namespace ps3translator::ui
             prompt = L"Xbox virtual ativo";
             break;
         default:
-            prompt = hasProfile ? L"Pronto para iniciar" : L"Calibre o controle para começar";
+            prompt = hasProfile ? L"Pronto para iniciar" : L"Calibre o controle para comeÃ§ar";
             break;
         }
 
-        // Evita piscar: só atualiza texto quando muda.
+        // Evita piscar: sÃ³ atualiza texto quando muda.
         const auto setText = [](HWND control, const std::wstring& text)
         {
             wchar_t current[512]{};
@@ -544,12 +577,14 @@ namespace ps3translator::ui
         setText(messageLabel_, message);
         SendMessageW(progress_, PBM_SETPOS, progress, 0);
 
-        setText(calibrateButton_, status.mode == SessionMode::Calibrating ? L"Cancelar calibração" : L"Calibrar");
+        setText(calibrateButton_, status.mode == SessionMode::Calibrating ? L"Cancelar calibraÃ§Ã£o" : L"Calibrar");
         setText(bridgeButton_, status.mode == SessionMode::Bridging ? L"Parar Xbox virtual" : L"Iniciar Xbox virtual");
 
         EnableWindow(deviceCombo_, idle);
         EnableWindow(refreshButton_, idle);
         EnableWindow(showAllCheck_, idle);
+        EnableWindow(advancedCheck_, idle);
+        EnableWindow(ds3Check_, idle);
         EnableWindow(calibrateButton_, status.mode == SessionMode::Calibrating || (idle && device != nullptr));
         EnableWindow(skipButton_, status.mode == SessionMode::Calibrating);
         EnableWindow(bridgeButton_, status.mode == SessionMode::Bridging || (idle && hasProfile));

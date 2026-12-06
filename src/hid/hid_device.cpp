@@ -157,7 +157,12 @@ namespace ps3translator::hid
         std::wstringstream name;
         name << (device.product.empty() ? L"Dispositivo HID" : device.product)
              << L" (" << std::hex << std::uppercase << std::setw(4) << std::setfill(L'0') << device.attributes.VendorID
-             << L':' << std::setw(4) << device.attributes.ProductID << L')';
+             << L':' << std::setw(4) << device.attributes.ProductID << L')' << std::dec << std::setfill(L' ');
+        if (device.transport == Transport::WinUsb)
+        {
+            name << L" - " << (device.location.empty() ? L"porta ?" : device.location)
+                 << L" - driver: " << (device.driver.empty() ? L"nenhum" : device.driver);
+        }
         return name.str();
     }
 }

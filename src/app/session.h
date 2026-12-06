@@ -4,6 +4,7 @@
 #include "calibration/device_profile.h"
 #include "hid/hid_device.h"
 #include "hid/hid_reader.h"
+#include "hid/usb_device.h"
 #include "xbox/virtual_xbox.h"
 
 #include <functional>
@@ -48,9 +49,12 @@ namespace ps3translator
 
     private:
         void FinishCalibration();
+        void StopReaders();
+        [[nodiscard]] bool StartReader(const hid::DeviceInfo& device, hid::HidReader::ReportHandler onReport, std::wstring& error);
 
         std::mutex mutex_;
         hid::HidReader reader_;
+        hid::UsbReader usbReader_;
         std::unique_ptr<Calibrator> calibrator_;
         DeviceProfile profile_;
         VirtualXbox xbox_;

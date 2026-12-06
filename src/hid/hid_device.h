@@ -10,9 +10,19 @@
 
 namespace ps3translator::hid
 {
-    // Informações de uma interface HID encontrada no sistema.
+    enum class Transport
+    {
+        Hid,
+        WinUsb  // modo avançado: leitura USB bruta via WinUSB
+    };
+
+    // Informações de uma interface HID (ou dispositivo USB, no modo avançado) encontrada no sistema.
     struct DeviceInfo
     {
+        Transport transport = Transport::Hid;
+        std::wstring location;  // porta física, ex.: "Port_#0003.Hub_#0001" (só USB)
+        std::wstring driver;    // serviço/driver associado (só USB)
+        bool enableDs3 = false; // envia o comando de ativação do DualShock 3 ao abrir (só USB)
         std::wstring path;
         HIDD_ATTRIBUTES attributes{ sizeof(HIDD_ATTRIBUTES) };
         HIDP_CAPS caps{};
